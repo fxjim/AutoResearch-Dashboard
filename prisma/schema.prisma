@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum DatasetFormat {
+  JSON
+  CSV
+}
+
+enum ScoreMode {
+  EXACT_MATCH
+  RUBRIC
+  COMPOSITE
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  COMPLETED_WITH_ERRORS
+  FAILED
+}
+
+model Experiment {
+  id                String         @id @default(cuid())
+  name              String
+  description       String?
+  notes             String?
+  providerConfigId  String
+  winnerCandidateId String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  providerConfig    ProviderConfig @relation(fields: [providerConfigId], references: [id], onDelete: Restrict)
+  dataset           Dataset?
+  scoreConfig       ScoreConfig?
+  candidates        Candidate[]    @relation("ExperimentCandidates")
+  runs              Run[]
+  winnerCandidate   Candidate?     @relation("ExperimentWinner", fields: [winnerCandidateId], references: [id], onDelete: SetNull)
+}
+
+model Dataset {
+  id           String        @id @default(cuid())
+  experimentId String        @unique
+  name         String
+  format       DatasetFormat
+  sourceText   String
+  rowCount     Int
+  createdAt    DateTime      @default(now())
+  experiment   Experiment    @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  testCases    TestCase[]
+}
+
+model TestCase {
+  id             String      @id @default(cuid())
+  datasetId      String
+  position       Int
+  label          String?
+  inputText      String
+  expectedOutput String?
+  variablesJson  String?
+  dataset        Dataset     @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  runResults     RunResult[]
+
+  @@unique([datasetId, position])
+}
+
+model Candidate {
+  id              String       @id @default(cuid())
+  experimentId    String
+  name            String
+  promptText      String
+  isBaseline      Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  experiment      Experiment   @relation("ExperimentCandidates", fields: [experimentId], references: [id], onDelete: Cascade)
+  runResults      RunResult[]
+  wonByExperiment Experiment[] @relation("ExperimentWinner")
+}
+
+model ProviderConfig {
+  id               String       @id @default(cuid())
+  name             String
+  baseUrl          String
+  model            String
+  apiKeyEnvVar     String
+  inputCostPer1M   Float?
+  outputCostPer1M  Float?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  experiments      Experiment[]
+  runs             Run[]
+}
+
+model ScoreConfig {
+  id            String     @id @default(cuid())
+  experimentId  String     @unique
+  mode          ScoreMode
+  rubricPrompt  String?
+  exactWeight   Float?
+  rubricWeight  Float?
+  passThreshold Float      @default(0.5)
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  experiment    Experiment @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+}
+
+model Run {
+  id                    String         @id @default(cuid())
+  experimentId          String
+  providerConfigId      String
+  status                RunStatus      @default(QUEUED)
+  scoreMode             ScoreMode
+  scoreSnapshotJson     String
+  providerSnapshotJson  String
+  totalCandidates       Int            @default(0)
+  totalCases            Int            @default(0)
+  estimatedInputTokens  Int            @default(0)
+  estimatedOutputTokens Int            @default(0)
+  estimatedCostUsd      Float          @default(0)
+  createdAt             DateTime       @default(now())
+  completedAt           DateTime?
+  experiment            Experiment     @relation(fields: [experimentId], references: [id], onDelete: Cascade)
+  providerConfig        ProviderConfig @relation(fields: [providerConfigId], references: [id], onDelete: Restrict)
+  results               RunResult[]
+}
+
+model RunResult {
+  id                    String    @id @default(cuid())
+  runId                 String
+  candidateId           String
+  testCaseId            String
+  outputText            String?
+  errorText             String?
+  exactMatchScore       Float?
+  rubricScore           Float?
+  compositeScore        Float
+  passed                Boolean   @default(false)
+  judgeExplanation      String?
+  estimatedInputTokens  Int       @default(0)
+  estimatedOutputTokens Int       @default(0)
+  estimatedCostUsd      Float     @default(0)
+  createdAt             DateTime  @default(now())
+  run                   Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  candidate             Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  testCase              TestCase  @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, candidateId, testCaseId])
+}

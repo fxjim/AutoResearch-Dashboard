@@ -1,0 +1,9 @@
+Score the candidate's answer against the reference answer on a scale of 0 to 1.
+
+Scoring criteria:
+- Factual accuracy (50%): Is the core answer correct?
+- Precision (25%): Does it avoid common misconceptions and note important caveats?
+- Conciseness (25%): Is the answer appropriately brief without unnecessary filler?
+
+A score of 1.0 means the answer is perfectly accurate, precise, and concise.
+A score of 0.0 means the answer is completely wrong or irrelevant.
