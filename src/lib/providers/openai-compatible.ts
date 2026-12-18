@@ -8,7 +8,7 @@ type InvocationResult = {
 };
 
 type RubricJudgeResult = InvocationResult & {
-  score: number;
+  score: number | null;
   reasoning: string;
 };
 
@@ -266,9 +266,9 @@ export async function judgeWithRubric({
 
   const parsed = parseJudgeJson(invocation.outputText);
   const score =
-    parsed && typeof parsed.score === "number"
-      ? Math.min(1, Math.max(0, parsed.score))
-      : 0;
+    parsed && typeof parsed.score === "number" && parsed.score >= 0 && parsed.score <= 1
+      ? parsed.score
+      : null;
   const reasoning =
     parsed && typeof parsed.reasoning === "string"
       ? parsed.reasoning.trim()

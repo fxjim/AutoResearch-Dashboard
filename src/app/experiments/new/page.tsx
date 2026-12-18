@@ -2,6 +2,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { ExperimentWizard } from "@/components/experiments/experiment-wizard";
 import { getProviderConfigs } from "@/lib/queries";
 
+export const dynamic = "force-dynamic";
+
 export default async function NewExperimentPage() {
   const providerConfigs = (await getProviderConfigs()).map((provider) => ({
     id: provider.id,

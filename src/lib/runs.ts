@@ -73,6 +73,19 @@ export async function executeExperimentRun(experimentId: string) {
     passThreshold: experiment.scoreConfig.passThreshold,
   };
 
+  // Validate every case before starting any billable calls. Stored rows may
+  // predate the importer that strips evaluation-only columns.
+  const inputs = experiment.dataset.testCases.map((testCase) => ({
+    testCase,
+    variables: {
+      ...(testCase.variablesJson ? JSON.parse(testCase.variablesJson) : {}),
+      input: testCase.inputText,
+    } as Record<string, string>,
+  }));
+  for (const candidate of experiment.candidates) {
+    for (const { variables } of inputs) renderPromptTemplate(candidate.promptText, variables);
+  }
+
   const apiKey = process.env[providerSnapshot.apiKeyEnvVar];
 
   if (!apiKey) {
@@ -87,7 +100,7 @@ export async function executeExperimentRun(experimentId: string) {
       providerConfigId: experiment.providerConfigId,
       status: RunStatus.RUNNING,
       scoreMode: experiment.scoreConfig.mode,
-      scoreSnapshotJson: JSON.stringify(scoreSnapshot),
+      scoreSnapshotJson: JSON.stringify({ ...scoreSnapshot, isolatedPrompts: true }),
       providerSnapshotJson: JSON.stringify(providerSnapshot),
       totalCandidates: experiment.candidates.length,
       totalCases: experiment.dataset.testCases.length,
@@ -101,13 +114,7 @@ export async function executeExperimentRun(experimentId: string) {
 
   try {
     for (const candidate of experiment.candidates) {
-      for (const testCase of experiment.dataset.testCases) {
-        const variables = testCase.variablesJson
-          ? (JSON.parse(testCase.variablesJson) as Record<string, string>)
-          : {
-              input: testCase.inputText,
-              expected_output: testCase.expectedOutput ?? "",
-            };
+      for (const { testCase, variables } of inputs) {
         const prompt = renderPromptTemplate(candidate.promptText, variables);
 
         let outputText: string | null = null;
@@ -137,6 +144,8 @@ export async function executeExperimentRun(experimentId: string) {
           completionTokens += generation.completionTokens;
           estimatedCostUsd += generation.estimatedCostUsd;
 
+          if (!outputText.trim()) throw new Error("The provider returned an empty response.");
+
           exactMatchScore = computeExactMatchScore(
             outputText,
             testCase.expectedOutput,
@@ -145,7 +154,7 @@ export async function executeExperimentRun(experimentId: string) {
           const rubricNeeded =
             scoreSnapshot.mode === "RUBRIC" ||
             (scoreSnapshot.mode === "COMPOSITE" &&
-              (scoreSnapshot.rubricWeight ?? 0) > 0);
+              (scoreSnapshot.rubricWeight ?? 0.5) > 0);
 
           if (rubricNeeded && scoreSnapshot.rubricPrompt) {
             const judgeResult = isAnthropicProvider(providerSnapshot)
@@ -174,17 +183,20 @@ export async function executeExperimentRun(experimentId: string) {
           }
         } catch (error) {
           errorText =
-            error instanceof Error ? error.message : "Unexpected provider failure.";
-          errorCount += 1;
+            (error instanceof Error && error.message) || "Unexpected provider failure.";
         }
 
-        const compositeScore = computeCompositeScore({
+        const compositeScore = errorText === null ? computeCompositeScore({
           mode: scoreSnapshot.mode,
           exactScore: exactMatchScore,
           rubricScore,
           exactWeight: scoreSnapshot.exactWeight,
           rubricWeight: scoreSnapshot.rubricWeight,
-        });
+        }) : null;
+        if (compositeScore === null) {
+          errorText ??= "A required score is missing or outside the range 0 to 1.";
+          errorCount += 1;
+        }
         const passed = didPass(compositeScore, scoreSnapshot.passThreshold);
 
         totalPromptTokens += promptTokens;

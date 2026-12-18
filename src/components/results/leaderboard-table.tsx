@@ -6,6 +6,7 @@ import type { LeaderboardEntry } from "@/lib/types";
 
 type LeaderboardTableProps = {
   rows: LeaderboardEntry[];
+  canPromote: boolean;
   experimentId: string;
   runId: string;
   winnerCandidateId: string | null;
@@ -13,6 +14,7 @@ type LeaderboardTableProps = {
 
 export function LeaderboardTable({
   rows,
+  canPromote,
   experimentId,
   runId,
   winnerCandidateId,
@@ -36,7 +38,7 @@ export function LeaderboardTable({
         </thead>
         <tbody className="divide-y divide-white/5">
           {rows.map((row, index) => (
-            <tr key={row.candidateId} className={index === 0 ? "bg-cyan-400/4" : ""}>
+            <tr key={row.candidateId} className={canPromote && index === 0 ? "bg-cyan-400/4" : ""}>
               <td className="px-4 py-4">
                 <div className="flex items-center gap-3">
                   <div>
@@ -52,12 +54,12 @@ export function LeaderboardTable({
                   </div>
                 </div>
               </td>
-              <td className="px-4 py-4 text-white">{formatNumber(row.averageScore, 3)}</td>
+              <td className="px-4 py-4 text-white">{row.averageScore === null ? "Unscored" : formatNumber(row.averageScore, 3)}</td>
               <td className="px-4 py-4 text-zinc-300">
-                {row.isBaseline ? "Baseline" : `${row.scoreDeltaFromBaseline >= 0 ? "+" : ""}${formatNumber(row.scoreDeltaFromBaseline, 3)}`}
+                {!canPromote || row.scoreDeltaFromBaseline === null ? "—" : row.isBaseline ? "Baseline" : `${row.scoreDeltaFromBaseline >= 0 ? "+" : ""}${formatNumber(row.scoreDeltaFromBaseline, 3)}`}
               </td>
               <td className="px-4 py-4 text-zinc-300">
-                {formatNumber(row.passRate * 100, 1)}%
+                {row.passRate === null ? "N/A" : `${formatNumber(row.passRate * 100, 1)}%`}
               </td>
               <td className="px-4 py-4 text-zinc-300">{row.errorCount}</td>
               <td className="px-4 py-4 text-zinc-300">
@@ -73,7 +75,7 @@ export function LeaderboardTable({
                 {row.totalCostUsd > 0 ? formatCurrency(row.totalCostUsd) : "Unpriced"}
               </td>
               <td className="px-4 py-4 text-right">
-                {winnerCandidateId === row.candidateId ? (
+                {!canPromote ? "Unavailable" : winnerCandidateId === row.candidateId ? (
                   <span className="text-sm text-emerald-200">Selected</span>
                 ) : (
                   <form action={promoteWinnerAction}>

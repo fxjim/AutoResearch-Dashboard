@@ -32,11 +32,11 @@ export function computeCompositeScore({
   rubricWeight: number | null;
 }) {
   if (mode === ScoreMode.EXACT_MATCH) {
-    return exactScore ?? 0;
+    return exactScore;
   }
 
   if (mode === ScoreMode.RUBRIC) {
-    return rubricScore ?? 0;
+    return rubricScore;
   }
 
   const exact = exactScore ?? 0;
@@ -45,8 +45,10 @@ export function computeCompositeScore({
   const normalizedRubricWeight = Math.max(rubricWeight ?? 0.5, 0);
   const totalWeight = normalizedExactWeight + normalizedRubricWeight;
 
-  if (totalWeight === 0) {
-    return 0;
+  if (!Number.isFinite(totalWeight) || totalWeight === 0 ||
+      (normalizedExactWeight > 0 && exactScore === null) ||
+      (normalizedRubricWeight > 0 && rubricScore === null)) {
+    return null;
   }
 
   return (
@@ -54,7 +56,7 @@ export function computeCompositeScore({
   );
 }
 
-export function didPass(score: number, passThreshold: number) {
-  return score >= passThreshold;
+export function didPass(score: number | null, passThreshold: number) {
+  return score !== null && score >= passThreshold;
 }
 

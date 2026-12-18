@@ -72,7 +72,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </aside>
 
-        <div className="flex min-h-full flex-1 flex-col gap-4">
+        <div className="flex min-h-full min-w-0 flex-1 flex-col gap-4">
           <header className="rounded-[30px] border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.08),rgba(255,255,255,0.03))] px-5 py-4 shadow-[0_24px_90px_rgba(0,0,0,0.35)] backdrop-blur">
             <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
               <div>
@@ -104,7 +104,7 @@ export function AppShell({ children }: AppShellProps) {
             </div>
           </header>
 
-          <main className="flex-1 rounded-[34px] border border-white/10 bg-[linear-gradient(180deg,rgba(8,11,21,0.82),rgba(4,6,14,0.94))] p-4 shadow-[0_24px_100px_rgba(0,0,0,0.42)] backdrop-blur sm:p-6">
+          <main className="min-w-0 [overflow-wrap:anywhere] flex-1 rounded-[34px] border border-white/10 bg-[linear-gradient(180deg,rgba(8,11,21,0.82),rgba(4,6,14,0.94))] p-4 shadow-[0_24px_100px_rgba(0,0,0,0.42)] backdrop-blur sm:p-6">
             {children}
           </main>
         </div>

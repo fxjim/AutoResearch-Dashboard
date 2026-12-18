@@ -3,20 +3,9 @@ import { ScoreMode } from "@prisma/client";
 
 import type { ParsedDatasetCase, ScoreSnapshot } from "@/lib/types";
 
-const INPUT_KEYS = ["input", "prompt", "question", "case", "text", "query"];
-const EXPECTED_KEYS = [
-  "expected_output",
-  "expectedOutput",
-  "expected",
-  "ground_truth",
-  "groundTruth",
-  "answer",
-  "reference",
-];
-const LABEL_KEYS = ["label", "name", "id", "title"];
-const EXPECTED_KEYS_LOWER = EXPECTED_KEYS.map((key) => key.toLowerCase());
-const LABEL_KEYS_LOWER = LABEL_KEYS.map((key) => key.toLowerCase());
+import { candidateVariables, EXPECTED_KEYS, isEvaluationField, LABEL_KEYS } from "./prompt-template";
 
+const INPUT_KEYS = ["input", "prompt", "question", "case", "text", "query"];
 function stringifyValue(value: unknown) {
   if (value === null || value === undefined) {
     return "";
@@ -69,11 +58,7 @@ function mapRecordToCase(record: Record<string, unknown>, index: number): Parsed
       return false;
     }
 
-    const lowered = key.toLowerCase();
-
-    return (
-      !LABEL_KEYS_LOWER.includes(lowered) && !EXPECTED_KEYS_LOWER.includes(lowered)
-    );
+    return !isEvaluationField(key);
   });
   const inputText =
     explicitInput ??
@@ -87,15 +72,7 @@ function mapRecordToCase(record: Record<string, unknown>, index: number): Parsed
 
   const expectedOutput = getFirstValue(normalized, EXPECTED_KEYS, lookup);
   const label = getFirstValue(normalized, LABEL_KEYS, lookup) ?? `Case ${index + 1}`;
-  const variables = {
-    ...normalized,
-    input: normalized.input ?? inputText.trim(),
-    expected_output:
-      normalized.expected_output ?? normalized.expectedOutput ?? expectedOutput ?? "",
-    expectedOutput:
-      normalized.expectedOutput ?? normalized.expected_output ?? expectedOutput ?? "",
-    label: normalized.label ?? label,
-  };
+  const variables = candidateVariables({ ...normalized, input: inputText });
 
   return {
     label,
@@ -223,7 +200,7 @@ export function validateDatasetForScoreMode(
   const exactRequired =
     scoreConfig.mode === ScoreMode.EXACT_MATCH ||
     (scoreConfig.mode === ScoreMode.COMPOSITE &&
-      (scoreConfig.exactWeight ?? 0) > 0);
+      (scoreConfig.exactWeight ?? 0.5) > 0);
 
   if (!exactRequired) {
     return;

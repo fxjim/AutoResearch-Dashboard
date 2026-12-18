@@ -33,9 +33,9 @@ export type LeaderboardEntry = {
   candidateId: string;
   candidateName: string;
   isBaseline: boolean;
-  averageScore: number;
-  scoreDeltaFromBaseline: number;
-  passRate: number;
+  averageScore: number | null;
+  scoreDeltaFromBaseline: number | null;
+  passRate: number | null;
   exactAverage: number | null;
   rubricAverage: number | null;
   errorCount: number;

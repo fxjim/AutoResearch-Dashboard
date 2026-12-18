@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { diffWords } from "diff";
 import { ArrowRightLeft, FileDiff, ListFilter } from "lucide-react";
 
+import type { LeaderboardEntry } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import { formatCurrency, formatNumber, truncateText } from "@/lib/utils";
@@ -28,8 +29,7 @@ type ResultOption = {
   testCaseId: string;
   outputText: string | null;
   errorText: string | null;
-  compositeScore: number;
-  passed: boolean;
+  compositeScore: number | null;
   exactMatchScore: number | null;
   rubricScore: number | null;
   judgeExplanation: string | null;
@@ -40,7 +40,7 @@ type ResultsWorkbenchProps = {
   candidates: CandidateOption[];
   testCases: TestCaseOption[];
   results: ResultOption[];
-  leaderboardCandidateIds: string[];
+  leaderboard: LeaderboardEntry[];
 };
 
 function DiffBlock({
@@ -72,38 +72,19 @@ function DiffBlock({
   );
 }
 
-function CandidateAggregate({
-  candidate,
-  results,
-}: {
-  candidate: CandidateOption | undefined;
-  results: ResultOption[];
-}) {
-  if (!candidate) {
-    return null;
-  }
-
-  const candidateResults = results.filter((result) => result.candidateId === candidate.id);
-  const total = candidateResults.length;
-  const avgScore =
-    total === 0
-      ? 0
-      : candidateResults.reduce((sum, result) => sum + result.compositeScore, 0) / total;
-  const passRate =
-    total === 0
-      ? 0
-      : candidateResults.filter((result) => result.passed).length / total;
-  const errorCount = candidateResults.filter((result) => Boolean(result.errorText)).length;
+function CandidateAggregate({ row }: { row?: LeaderboardEntry }) {
+  if (!row) return null;
+  const { averageScore, passRate, errorCount } = row;
 
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <div className="rounded-[18px] border border-white/10 bg-white/[0.03] p-3">
         <p className="text-xs uppercase tracking-[0.22em] text-zinc-500">Average</p>
-        <p className="mt-2 text-white">{formatNumber(avgScore, 3)}</p>
+        <p className="mt-2 text-white">{averageScore === null ? "Unscored" : formatNumber(averageScore, 3)}</p>
       </div>
       <div className="rounded-[18px] border border-white/10 bg-white/[0.03] p-3">
         <p className="text-xs uppercase tracking-[0.22em] text-zinc-500">Pass rate</p>
-        <p className="mt-2 text-white">{formatNumber(passRate * 100, 1)}%</p>
+        <p className="mt-2 text-white">{passRate === null ? "N/A" : `${formatNumber(passRate * 100, 1)}%`}</p>
       </div>
       <div className="rounded-[18px] border border-white/10 bg-white/[0.03] p-3">
         <p className="text-xs uppercase tracking-[0.22em] text-zinc-500">Errors</p>
@@ -117,8 +98,9 @@ export function ResultsWorkbench({
   candidates,
   testCases,
   results,
-  leaderboardCandidateIds,
+  leaderboard,
 }: ResultsWorkbenchProps) {
+  const leaderboardCandidateIds = leaderboard.map((row) => row.candidateId);
   const baseline = candidates.find((candidate) => candidate.isBaseline) ?? candidates[0];
   const [candidateAId, setCandidateAId] = useState(
     leaderboardCandidateIds[0] ?? candidates[0]?.id ?? "",
@@ -161,10 +143,10 @@ export function ResultsWorkbench({
           (result) =>
             result.testCaseId === testCase.id && result.candidateId === candidateB?.id,
         );
-        const leftScore = left?.compositeScore ?? 0;
-        const rightScore = right?.compositeScore ?? 0;
-        const errorCount = [left, right].filter((result) => Boolean(result?.errorText)).length;
-        const bestScore = Math.max(leftScore, rightScore);
+        const leftScore = left?.compositeScore;
+        const rightScore = right?.compositeScore;
+        const errorCount = [left, right].filter((result) => result?.compositeScore == null).length;
+        const bestScore = Math.max(leftScore ?? -1, rightScore ?? -1);
 
         return {
           testCase,
@@ -172,7 +154,7 @@ export function ResultsWorkbench({
           right,
           errorCount,
           bestScore,
-          delta: leftScore - rightScore,
+          delta: leftScore == null || rightScore == null ? null : leftScore - rightScore,
         };
       })
       .sort((left, right) => {
@@ -268,16 +250,16 @@ export function ResultsWorkbench({
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {candidate?.isBaseline ? <Badge>Baseline</Badge> : null}
-                      <Badge variant={result?.errorText ? "danger" : "success"}>
-                        {result?.errorText
-                          ? "Error"
-                          : `Case score ${formatNumber(result?.compositeScore ?? 0, 3)}`}
+                      <Badge variant={result?.compositeScore == null ? "danger" : "success"}>
+                        {result?.compositeScore == null
+                          ? "Unscored"
+                          : `Case score ${formatNumber(result.compositeScore, 3)}`}
                       </Badge>
                     </div>
                   </div>
                 </div>
 
-                <CandidateAggregate candidate={candidate} results={results} />
+                <CandidateAggregate row={leaderboard.find((row) => row.candidateId === candidate?.id)} />
 
                 <div className="mt-4 space-y-3 text-sm leading-6 text-zinc-300">
                   <div>
@@ -285,7 +267,8 @@ export function ResultsWorkbench({
                       Output
                     </p>
                     <div className="rounded-[20px] border border-white/10 bg-white/[0.03] p-3">
-                      {result?.outputText || result?.errorText || "No output recorded."}
+                      {result?.outputText || "No output recorded."}
+                      {result?.errorText && <p className="text-rose-200">{result.errorText}</p>}
                     </div>
                   </div>
 
@@ -408,7 +391,7 @@ export function ResultsWorkbench({
         <div className="space-y-3">
           {reviewRows.map(({ testCase, left, right, errorCount, delta }) => {
             const isSelected = testCase.id === selectedTestCase?.id;
-            const deltaLabel = `${delta >= 0 ? "+" : ""}${formatNumber(delta, 3)}`;
+            const deltaLabel = delta === null ? "Unscored" : `${delta >= 0 ? "+" : ""}${formatNumber(delta, 3)}`;
 
             return (
               <button
@@ -433,7 +416,7 @@ export function ResultsWorkbench({
                       {truncateText(testCase.inputText, 110)}
                     </p>
                   </div>
-                  <Badge variant={delta >= 0 ? "success" : "warning"}>{deltaLabel}</Badge>
+                  <Badge variant={delta !== null && delta >= 0 ? "success" : "warning"}>{deltaLabel}</Badge>
                 </div>
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -442,7 +425,7 @@ export function ResultsWorkbench({
                       {candidateA?.name ?? "Candidate A"}
                     </p>
                     <p className="mt-2 text-white">
-                      {formatNumber(left?.compositeScore ?? 0, 3)}
+                      {left?.compositeScore == null ? "Unscored" : formatNumber(left.compositeScore, 3)}
                     </p>
                   </div>
                   <div className="rounded-[18px] border border-white/10 bg-white/[0.03] p-3">
@@ -450,7 +433,7 @@ export function ResultsWorkbench({
                       {candidateB?.name ?? "Candidate B"}
                     </p>
                     <p className="mt-2 text-white">
-                      {formatNumber(right?.compositeScore ?? 0, 3)}
+                      {right?.compositeScore == null ? "Unscored" : formatNumber(right.compositeScore, 3)}
                     </p>
                   </div>
                 </div>

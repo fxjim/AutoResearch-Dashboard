@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { startTransition, useActionState, useMemo, useState } from "react";
 import {
   Database,
   FileJson2,
@@ -153,7 +153,16 @@ export function ExperimentWizard({ providerConfigs }: ExperimentWizardProps) {
   }
 
   return (
-    <form action={formAction} className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
+    <form
+      method="post"
+      className="grid gap-6 xl:grid-cols-[1.15fr_0.85fr]"
+      onSubmit={(event) => {
+        // Keep pasted data, uploads and provider fields when validation fails.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       <input type="hidden" name="providerMode" value={providerMode} />
       <input type="hidden" name="candidatesJson" value={candidatePayload} />
 
@@ -315,7 +324,7 @@ export function ExperimentWizard({ providerConfigs }: ExperimentWizardProps) {
                 </div>
                 <ul className="mt-4 space-y-3 text-sm leading-6 text-zinc-300">
                   <li>Use `input` for the main prompt variable whenever possible.</li>
-                  <li>Use `expected_output` for exact-match or composite scoring.</li>
+                  <li>Keep answers in <code>expected_output</code>. Answers and labels are reserved for scoring.</li>
                   <li>If there is no explicit input column, the row must have only one non-reserved value.</li>
                 </ul>
               </div>

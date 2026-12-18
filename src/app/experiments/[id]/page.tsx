@@ -38,7 +38,7 @@ export default async function ExperimentDetailPage({
               </Badge>
               {experiment.winnerCandidate ? (
                 <Badge variant="success">
-                  Winner: {experiment.winnerCandidate.name}
+                  Saved selection · {experiment.winnerCandidate.name}
                 </Badge>
               ) : null}
               {missingApiKey ? (

@@ -20,78 +20,44 @@ AutoResearch Dashboard lets you:
 4. **Run the experiment** — every candidate × every test case, scored automatically
 5. **Compare results** — leaderboard with avg score, pass rate, cost, and per-question diffs
 
-Everything runs locally. Your data stays on your machine. The only external calls are to whichever LLM API you configure.
+The dashboard stores experiments and results in local SQLite. The configured provider receives each rendered candidate prompt. Rubric grading also sends the input, expected answer, candidate output and rubric to the judge. Use a local endpoint if the data needs to stay on your machine.
 
 ---
 
 ## Quick Start
 
-### Prerequisites
+Use Node.js 22 and npm. The test suite uses simulated responses and a temporary database. You can verify the installation without a model account.
 
-- **Node.js 20+** (check with `node -v`)
-- **An API key** for at least one provider: [OpenAI](https://platform.openai.com/api-keys), [Anthropic](https://console.anthropic.com/), or a local [Ollama](https://ollama.ai/) instance
-
-### Setup
+### First install
 
 ```bash
-# Clone the repo
-git clone https://github.com/YOUR_USERNAME/AutoResearch-Dashboard.git
+git clone https://github.com/fxjim/AutoResearch-Dashboard.git
 cd AutoResearch-Dashboard
-
-# Install dependencies
-npm install
-
-# Set up your environment
+npm ci
 cp .env.example .env
-# Edit .env and add your API key(s)
-
-# Initialize the database
 npm run db:push
-
-# Start the dev server
+npm test
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) — you should see the experiments page.
+Open [the local dashboard](http://localhost:3000). For real runs, put the provider key in your local `.env` and restart the server. In the form enter the variable name, such as `OPENAI_API_KEY`. With Ollama, use the `OLLAMA_API_KEY` placeholder from the supplied example.
 
----
+### Upgrading from 1.0.0
 
-## Your First Experiment (5 minutes)
+Stop the local server, back up your database and keep your current `.env`. After updating the checkout, run `npm ci` and `npm run db:push` before starting the server. The schema now allows unscored results. Existing experiments, results and saved selections remain in place. Review older selections before relying on them. Runs that could have sent a reference to a candidate need a clean rerun before a new promotion.
 
-An example dataset is included in `examples/geography-quiz/`. Here's how to use it:
+### First experiment
 
-### Step 1: Create an Experiment
+1. Choose **New Experiment**. Name the experiment and paste [the baseline prompt](examples/geography-quiz/baseline-prompt.txt) into the baseline field.
+2. Choose CSV and upload [the geography dataset](examples/geography-quiz/dataset.csv). It has 15 questions.
+3. Choose a provider and model. For a first run, select **Exact match** and leave the pass threshold at 1. For open-ended grading, select **Rubric** and paste [the judge instructions](examples/geography-quiz/rubric.txt).
+4. Paste [the enhanced prompt](examples/geography-quiz/enhanced-prompt.txt) into the variant field. The form includes the baseline automatically.
+5. Choose **Create Experiment**, then **Run Experiment**. Two prompts across 15 questions require 30 generations. Rubric scoring adds up to 30 judge calls. Remote providers may charge for these requests.
+6. Compare the results and inspect individual cases before promoting a winner.
 
-Click **New Experiment**. Give it a name like "Geography Quiz — Baseline vs Enhanced".
+### Prompt inputs
 
-### Step 2: Import the Dataset
-
-Upload `examples/geography-quiz/dataset.csv`. The wizard auto-detects the `input`, `expected_output`, and `label` columns. You'll see 15 test cases.
-
-### Step 3: Configure Scoring
-
-Choose **Rubric** scoring mode and paste the contents of `examples/geography-quiz/rubric.txt` as your rubric prompt. Set the pass threshold to `0.75`.
-
-The rubric judge is another LLM call that scores each response on a 0–1 scale. It's what makes this work for open-ended questions where exact string matching won't cut it.
-
-### Step 4: Add Candidates
-
-Create two candidates:
-
-- **Baseline** — paste the contents of `examples/geography-quiz/baseline-prompt.txt` and check "Is Baseline"
-- **Enhanced** — paste the contents of `examples/geography-quiz/enhanced-prompt.txt`
-
-Notice the `{{input}}` template variable — it gets replaced with each test case's input at runtime.
-
-### Step 5: Run It
-
-Pick a model (GPT-4o-mini is cheapest for testing — the full 15-question run costs about $0.01), hit **Run**, and watch the results come in.
-
-### Step 6: Read the Results
-
-The results page shows a leaderboard: which candidate scored higher on average, how many passed your threshold, and the cost breakdown. Click into any test case to see the actual outputs side by side with a diff view.
-
----
+Use `{{input}}` for the question and named placeholders for custom input columns. If you omit placeholders, the runner appends just the test input. Keep answers in `expected_output` and labels in `label`. The runner rejects unknown fields and reserved aliases, including `answer`, `reference`, `ground_truth`, `name`, `id` and `title`, before generation. Check that your own input columns and prompt text do not contain the answer key.
 
 ## How Scoring Works
 
@@ -103,7 +69,7 @@ Three scoring modes:
 
 **Composite** — weighted blend of exact match and rubric. Useful when you want partial credit: exact match for the core fact, rubric for explanation quality.
 
-Pass/fail threshold is configurable (default 0.75). A "near miss" at 0.72 tells you something different than a hard fail at 0.15 — the results workbench lets you filter by score buckets to find patterns.
+A valid score passes when it meets or exceeds the configured threshold. An empty response, a provider error or an invalid required grade leaves the case **unscored**, even at a threshold of zero. Averages and pass rates use scored cases only. A run needs valid scores for every candidate on every test case before promotion.
 
 ---
 
@@ -155,10 +121,10 @@ Provider configs are created in the experiment wizard. You can set up as many as
 - **React 19**
 - **Prisma 6** + **SQLite** (zero-config local database)
 - **Tailwind CSS 4**
-- **TypeScript 5.8**
+- **TypeScript 5**
 - **Zod** for validation, **Papa Parse** for CSV handling
 
-No Docker. No GPU. No cloud database. Just `npm install` and go.
+Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` to verify a change locally.
 
 ---
 

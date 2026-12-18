@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { parseDatasetInput, validateDatasetForScoreMode } from "@/lib/datasets";
+import { renderPromptTemplate } from "@/lib/prompt-template";
+import { promoteWinner } from "@/lib/promotion";
 import { db } from "@/lib/db";
 import { executeExperimentRun } from "@/lib/runs";
 
@@ -127,7 +129,7 @@ export async function createExperimentAction(
 
     const scoreMode = z.nativeEnum(ScoreMode).parse(scoreModeRaw);
 
-    if (passThreshold === null || Number.isNaN(passThreshold)) {
+    if (passThreshold === null || !Number.isFinite(passThreshold)) {
       throw new Error("Set a pass threshold between 0 and 1.");
     }
 
@@ -139,20 +141,18 @@ export async function createExperimentAction(
       throw new Error("Rubric scoring needs a rubric prompt.");
     }
 
-    if (
-      scoreMode === ScoreMode.COMPOSITE &&
-      rubricPrompt === null &&
-      (rubricWeight ?? 0) > 0
-    ) {
-      throw new Error("Composite scoring needs a rubric prompt when rubric weight is above zero.");
-    }
-
-    if (
-      scoreMode === ScoreMode.COMPOSITE &&
-      (exactWeight === null || Number.isNaN(exactWeight)) &&
-      (rubricWeight === null || Number.isNaN(rubricWeight))
-    ) {
-      throw new Error("Set at least one composite score weight.");
+    if (scoreMode === ScoreMode.COMPOSITE) {
+      const exact = exactWeight ?? 0.5;
+      const rubric = rubricWeight ?? 0.5;
+      if (exactWeight === null && rubricWeight === null) {
+        throw new Error("Set at least one composite score weight.");
+      }
+      if (!Number.isFinite(exact + rubric) || exact < 0 || rubric < 0 || exact + rubric === 0) {
+        throw new Error("Choose nonnegative weights with at least one positive weight.");
+      }
+      if (rubric > 0 && !rubricPrompt) {
+        throw new Error("Composite scoring needs a rubric prompt when rubric weight is above zero.");
+      }
     }
 
     const datasetSource = await readDatasetText(formData);
@@ -204,6 +204,10 @@ export async function createExperimentAction(
       exactWeight,
       rubricWeight,
     });
+
+    for (const prompt of [basePrompt, ...candidateDrafts.map((draft) => draft.promptText)]) {
+      for (const row of parsedCases) renderPromptTemplate(prompt, row.variables);
+    }
 
     let providerConfigId = existingProviderId;
 
@@ -401,33 +405,9 @@ export async function promoteWinnerAction(formData: FormData) {
   const candidateId = optionalString(formData.get("candidateId"));
   const runId = optionalString(formData.get("runId"));
 
-  if (!experimentId || !candidateId) {
-    return;
-  }
-
-  const candidate = await db.candidate.findFirst({
-    where: {
-      id: candidateId,
-      experimentId,
-    },
-    select: { id: true },
-  });
-
-  if (!candidate) {
-    return;
-  }
-
-  await db.experiment.update({
-    where: { id: experimentId },
-    data: {
-      winnerCandidateId: candidateId,
-    },
-  });
+  if (!(await promoteWinner(experimentId, runId, candidateId))) return;
 
   revalidatePath("/experiments");
   revalidatePath(`/experiments/${experimentId}`);
-
-  if (runId) {
-    revalidatePath(`/runs/${runId}`);
-  }
+  revalidatePath(`/runs/${runId}`);
 }

@@ -97,7 +97,7 @@ export function buildLeaderboard(
   candidates: Array<{ id: string; name: string; isBaseline: boolean }>,
   results: Array<{
     candidateId: string;
-    compositeScore: number;
+    compositeScore: number | null;
     passed: boolean;
     errorText?: string | null;
     exactMatchScore: number | null;
@@ -112,27 +112,21 @@ export function buildLeaderboard(
       const candidateResults = results.filter(
         (result) => result.candidateId === candidate.id,
       );
-      const completedCases = candidateResults.length;
+      const scored = candidateResults.filter(
+        (result) => result.errorText == null && result.compositeScore !== null,
+      );
+      const completedCases = scored.length;
 
       return {
         candidateId: candidate.id,
         candidateName: candidate.name,
         isBaseline: candidate.isBaseline,
-        averageScore:
-          completedCases === 0
-            ? 0
-            : candidateResults.reduce(
-                (sum, result) => sum + result.compositeScore,
-                0,
-              ) / completedCases,
-        scoreDeltaFromBaseline: 0,
-        passRate:
-          completedCases === 0
-            ? 0
-            : candidateResults.filter((result) => result.passed).length / completedCases,
-        exactAverage: average(candidateResults.map((result) => result.exactMatchScore)),
-        rubricAverage: average(candidateResults.map((result) => result.rubricScore)),
-        errorCount: candidateResults.filter((result) => Boolean(result.errorText)).length,
+        averageScore: average(scored.map((result) => result.compositeScore)),
+        scoreDeltaFromBaseline: null,
+        passRate: completedCases ? scored.filter((result) => result.passed).length / completedCases : null,
+        exactAverage: average(scored.map((result) => result.exactMatchScore)),
+        rubricAverage: average(scored.map((result) => result.rubricScore)),
+        errorCount: candidateResults.length - completedCases,
         totalCostUsd: candidateResults.reduce(
           (sum, result) => sum + result.estimatedCostUsd,
           0,
@@ -150,21 +144,21 @@ export function buildLeaderboard(
     })
     .sort((left, right) => {
       if (right.averageScore !== left.averageScore) {
-        return right.averageScore - left.averageScore;
+        return (right.averageScore ?? -1) - (left.averageScore ?? -1);
       }
 
       if (left.errorCount !== right.errorCount) {
         return left.errorCount - right.errorCount;
       }
 
-      return right.passRate - left.passRate;
+      return (right.passRate ?? -1) - (left.passRate ?? -1);
     });
 
-  const baselineAverage =
-    rows.find((row) => row.isBaseline)?.averageScore ?? rows[0]?.averageScore ?? 0;
+  const baselineAverage = rows.find((row) => row.isBaseline)?.averageScore;
 
   return rows.map((row) => ({
     ...row,
-    scoreDeltaFromBaseline: row.averageScore - baselineAverage,
+    scoreDeltaFromBaseline: row.averageScore === null || baselineAverage == null
+      ? null : row.averageScore - baselineAverage,
   }));
 }

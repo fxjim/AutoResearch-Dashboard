@@ -138,7 +138,7 @@ model RunResult {
   errorText             String?
   exactMatchScore       Float?
   rubricScore           Float?
-  compositeScore        Float
+  compositeScore        Float?
   passed                Boolean   @default(false)
   judgeExplanation      String?
   estimatedInputTokens  Int       @default(0)

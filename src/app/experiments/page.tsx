@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { getExperimentsList } from "@/lib/queries";
 import { formatCurrency, formatEnumLabel } from "@/lib/utils";
 
+export const dynamic = "force-dynamic";
+
 export default async function ExperimentsPage() {
   const experiments = await getExperimentsList();
 
@@ -67,7 +69,7 @@ export default async function ExperimentsPage() {
                         </Badge>
                         {experiment.winnerCandidate ? (
                           <Badge variant="success">
-                            Winner: {experiment.winnerCandidate.name}
+                            Saved selection · {experiment.winnerCandidate.name}
                           </Badge>
                         ) : null}
                         {missingEnvVar ? <Badge variant="warning">Missing API Key</Badge> : null}

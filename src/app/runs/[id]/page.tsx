@@ -4,6 +4,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { LeaderboardTable } from "@/components/results/leaderboard-table";
 import { ResultsWorkbench } from "@/components/results/results-workbench";
 import { Badge } from "@/components/ui/badge";
+import { promotionBlock } from "@/lib/promotion";
 import { buildLeaderboard, getRunDetail } from "@/lib/queries";
 import {
   formatCurrency,
@@ -23,23 +24,12 @@ export default async function RunResultsPage({
     notFound();
   }
 
-  const leaderboard = buildLeaderboard(
-    run.experiment.candidates,
-    run.results.map((result) => ({
-      candidateId: result.candidateId,
-      compositeScore: result.compositeScore,
-      passed: result.passed,
-      errorText: result.errorText,
-      exactMatchScore: result.exactMatchScore,
-      rubricScore: result.rubricScore,
-      estimatedCostUsd: result.estimatedCostUsd,
-      estimatedInputTokens: result.estimatedInputTokens,
-      estimatedOutputTokens: result.estimatedOutputTokens,
-    })),
-  );
-  const winningRow = leaderboard[0];
-  const runErrorCount = run.results.filter((result) => Boolean(result.errorText)).length;
-  const passCount = run.results.filter((result) => result.passed).length;
+  const block = promotionBlock(run);
+  const leaderboard = buildLeaderboard(run.experiment.candidates, run.results);
+  const winningRow = block ? null : leaderboard[0];
+  const scored = run.results.filter((r) => r.errorText === null && r.compositeScore !== null);
+  const runErrorCount = run.results.length - scored.length;
+  const passCount = scored.filter((result) => result.passed).length;
   const providerSnapshot = JSON.parse(run.providerSnapshotJson) as {
     model?: string;
     baseUrl?: string;
@@ -57,7 +47,7 @@ export default async function RunResultsPage({
             <div className="flex flex-wrap items-center gap-2">
               <Badge>{formatEnumLabel(run.status)}</Badge>
               <Badge>{formatEnumLabel(run.scoreMode)}</Badge>
-              {run.experiment.winnerCandidate ? (
+              {!block && run.experiment.winnerCandidate ? (
                 <Badge variant="success">
                   Winner: {run.experiment.winnerCandidate.name}
                 </Badge>
@@ -78,16 +68,16 @@ export default async function RunResultsPage({
                 {winningRow?.candidateName ?? "N/A"}
               </p>
               <p className="mt-2 text-sm text-zinc-500">
-                {winningRow ? `Avg ${formatNumber(winningRow.averageScore, 3)}` : "No results"}
+                {winningRow?.averageScore != null ? `Avg ${formatNumber(winningRow.averageScore, 3)}` : "No winner"}
               </p>
             </div>
             <div className="rounded-[24px] border border-white/10 bg-black/20 p-4">
               <p className="text-xs uppercase tracking-[0.22em] text-zinc-500">Run Health</p>
               <p className="mt-2 text-lg text-white">
-                {runErrorCount > 0 ? `${runErrorCount} errors` : "Clean"}
+                {runErrorCount > 0 ? `${runErrorCount} errors` : run.status !== "COMPLETED" ? "Incomplete" : block ? "Review required" : "Clean"}
               </p>
               <p className="mt-2 text-sm text-zinc-500">
-                {formatNumber(passCount, 0)} passes across {formatNumber(run.results.length, 0)} results
+                {formatNumber(passCount, 0)} passes across {formatNumber(scored.length, 0)} scored results
               </p>
             </div>
             <div className="rounded-[24px] border border-white/10 bg-black/20 p-4">
@@ -131,15 +121,22 @@ export default async function RunResultsPage({
         <section className="space-y-5">
           <div>
             <h2 className="panel-title">Leaderboard</h2>
-            <p className="mt-2 text-sm text-zinc-400">
-              Highest average score wins, with delta against the baseline and error count surfaced directly.
-            </p>
+            {block ? (
+              <p className="mt-2 text-sm text-amber-200" role="status">
+                {block} Scores are shown for review only. Errors are unscored.
+              </p>
+            ) : (
+              <p className="mt-2 text-sm text-zinc-400">
+                Compare each average with the baseline before choosing a winner.
+              </p>
+            )}
           </div>
           <LeaderboardTable
             rows={leaderboard}
             experimentId={run.experimentId}
             runId={run.id}
-            winnerCandidateId={run.experiment.winnerCandidateId}
+            canPromote={!block}
+            winnerCandidateId={block ? null : run.experiment.winnerCandidateId}
           />
         </section>
 
@@ -162,14 +159,13 @@ export default async function RunResultsPage({
             testCaseId: result.testCaseId,
             outputText: result.outputText,
             errorText: result.errorText,
-            compositeScore: result.compositeScore,
+            compositeScore: result.errorText === null ? result.compositeScore : null,
             exactMatchScore: result.exactMatchScore,
             rubricScore: result.rubricScore,
             judgeExplanation: result.judgeExplanation,
             estimatedCostUsd: result.estimatedCostUsd,
-            passed: result.passed,
           }))}
-          leaderboardCandidateIds={leaderboard.map((entry) => entry.candidateId)}
+          leaderboard={leaderboard}
         />
       </div>
     </AppShell>
